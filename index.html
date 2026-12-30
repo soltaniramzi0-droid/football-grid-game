@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لعبة شبكة كرة القدم</title>
+<style>
+:root{--bg:#10183f;--panel:#192451;--line:#53618e;--yellow:#f5d21b;--text:#f7f8ff;--muted:#aab4d4;--good:#43c98a;--bad:#ff7373}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#0c1235,#172451);color:var(--text);font-family:Tahoma,Arial,sans-serif;min-height:100vh;padding:18px}
+.wrap{max-width:760px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.top h1{margin:8px 0;font-size:27px}.pill{background:#263465;border-radius:22px;padding:8px 13px;color:var(--yellow);font-weight:bold}
+.sub{color:var(--muted);font-size:14px;margin:4px 0 18px}.board-wrap{overflow-x:auto;padding-bottom:6px}.board{display:grid;grid-template-columns:repeat(4,minmax(82px,1fr));gap:7px;min-width:340px}
+.head{background:#263465;border:1px solid #53618e;border-radius:12px;min-height:76px;display:flex;align-items:center;justify-content:center;text-align:center;padding:7px;font-weight:bold;font-size:13px}
+.corner{background:transparent;border:0}.cell{background:#17234e;border:2px dashed #64729e;border-radius:12px;min-height:95px;color:white;padding:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;text-align:center}
+.cell strong{font-size:14px}.cell small{font-size:11px;color:var(--muted)}.cell.done{border:2px solid var(--good);background:#163b45}.cell.wrong{border-color:var(--bad)}
+.controls{background:#192451;border:1px solid #334477;border-radius:18px;padding:15px;margin-top:14px}
+label{display:block;color:var(--muted);font-size:13px;margin-bottom:7px}input{width:100%;border:1px solid #6575a8;border-radius:12px;background:#0e173b;color:white;padding:14px;font-size:16px;outline:none}
+.actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}button{border:0;border-radius:12px;padding:12px 17px;font-weight:bold;font-size:14px;cursor:pointer}.primary{background:var(--yellow);color:#171b38;flex:1}.secondary{background:#344477;color:white}.notice{min-height:24px;margin-top:10px;font-size:13px;color:var(--muted)}.stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.stat{background:#101a40;border-radius:10px;padding:9px 12px;font-size:13px}.how{color:var(--muted);font-size:12px;line-height:1.8;margin-top:12px}
+@media(min-width:600px){.cell{min-height:115px}.head{font-size:15px}}
+</style>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#10183f"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="icon" href="icon.svg" type="image/svg+xml"></head>
+<body>
+<div class="wrap">
+ <div class="top"><h1>⚽ شبكة كرة القدم</h1><span class="pill" id="round">الجولة 1</span></div>
+ <p class="sub">اختر خانة، واكتب لاعباً لعب مع الناديين الموجودين في تقاطع الصف والعمود.</p>
+ <div class="board-wrap"><div class="board" id="board"></div></div>
+ <div class="controls">
+  <label id="chosen">اختر خانة من الشبكة أولاً</label>
+  <input id="answer" placeholder="اكتب اسم اللاعب بالعربية أو الإنجليزية" autocomplete="off" disabled>
+  <div class="actions"><button class="primary" id="submit" disabled>تحقق من الإجابة</button><button class="secondary" id="new">شبكة جديدة</button><button class="secondary" id="hint">تلميح</button></div><div style="margin-top:14px"><label for="csvFile">توسيع قاعدة اللاعبين: استيراد ملف CSV لسجل انتقالات اللاعبين</label><input id="csvFile" type="file" accept=".csv,text/csv" style="padding:10px;font-size:13px"><div class="how">استورد ملف سجل الانتقالات الذي يحتوي أعمدة مثل player_name و from_team_name و to_team_name. ستُجمع الأندية لكل لاعب تلقائياً، ويمكنك بعدها اللعب بآلاف اللاعبين.</div></div>
+  <div class="notice" id="notice" aria-live="polite">لك محاولات متعددة في كل خانة. لا يوجد تحدٍ يومي أو حدّ يومي للجولات.</div>
+  <div class="stats"><span class="stat">المحاولات المستعملة: <b id="tries">0</b></span><span class="stat">الخانات المكتملة: <b id="done">0/9</b></span><span class="stat">الجولات التي لعبتها: <b id="played">0</b></span></div>
+  <p class="how">ملاحظة: تأتي اللعبة بقاعدة تجريبية، ويمكنك استيراد سجل انتقالات CSV لتوسيعها إلى عشرات الآلاف من اللاعبين والأندية. إذا لم يقبل اسماً، جرّب كتابته كما يظهر في ملف البيانات.</p>
+ </div>
+</div>
+<script>
+const clubs=["ريال مدريد","برشلونة","مانشستر سيتي","ليفربول","بايرن ميونخ","باريس سان جيرمان","تشيلسي","أرسنال","يوفنتوس","إنتر ميلان","ميلان","أتلتيكو مدريد"];
+const data=[
+["كريستيانو رونالدو","Cristiano Ronaldo",["ريال مدريد","يوفنتوس"]],
+["ليونيل ميسي","Lionel Messi",["برشلونة","باريس سان جيرمان"]],
+["نيمار","Neymar",["برشلونة","باريس سان جيرمان"]],
+["لويس سواريز","Luis Suarez",["برشلونة","أتلتيكو مدريد"]],
+["أنطوان غريزمان","Antoine Griezmann",["برشلونة","أتلتيكو مدريد"]],
+["تيبو كورتوا","Thibaut Courtois",["ريال مدريد","تشيلسي"]],
+["إيدين هازارد","Eden Hazard",["ريال مدريد","تشيلسي"]],
+["أنخيل دي ماريا","Angel Di Maria",["ريال مدريد","باريس سان جيرمان"]],
+["سيرخيو راموس","Sergio Ramos",["ريال مدريد","باريس سان جيرمان"]],
+["أشرف حكيمي","Achraf Hakimi",["ريال مدريد","إنتر ميلان","باريس سان جيرمان"]],
+["ألفارو موراتا","Alvaro Morata",["ريال مدريد","يوفنتوس","تشيلسي","أتلتيكو مدريد"]],
+["أرتورو فيدال","Arturo Vidal",["برشلونة","بايرن ميونخ","يوفنتوس","إنتر ميلان"]],
+["فيليب كوتينيو","Philippe Coutinho",["برشلونة","ليفربول","بايرن ميونخ"]],
+["تياغو ألكانتارا","Thiago Alcantara",["برشلونة","بايرن ميونخ","ليفربول"]],
+["لويس دياز","Luis Diaz",["ليفربول","بايرن ميونخ"]],
+["ساديو ماني","Sadio Mane",["ليفربول","بايرن ميونخ"]],
+["جواو كانسيلو","Joao Cancelo",["مانشستر سيتي","بايرن ميونخ","برشلونة"]],
+["إيلكاي غوندوغان","Ilkay Gundogan",["مانشستر سيتي","برشلونة"]],
+["رحيم ستيرلينغ","Raheem Sterling",["مانشستر سيتي","تشيلسي"]],
+["كيفن دي بروين","Kevin De Bruyne",["مانشستر سيتي","تشيلسي"]],
+["كاي هافيرتز","Kai Havertz",["تشيلسي","أرسنال"]],
+["أوليفييه جيرو","Olivier Giroud",["تشيلسي","ميلان","أرسنال"]],
+["زلاتان إبراهيموفيتش","Zlatan Ibrahimovic",["ميلان","إنتر ميلان","باريس سان جيرمان","يوفنتوس"]],
+["روميلو لوكاكو","Romelu Lukaku",["إنتر ميلان","تشيلسي"]],
+["أشلي كول","Ashley Cole",["تشيلسي","أرسنال"]],
+["باتريك فييرا","Patrick Vieira",["أرسنال","إنتر ميلان","يوفنتوس"]],
+["أليكسيس سانشيز","Alexis Sanchez",["أرسنال","إنتر ميلان","برشلونة"]],
+["سمير نصري","Samir Nasri",["أرسنال","مانشستر سيتي"]],
+["روبن فان بيرسي","Robin van Persie",["أرسنال","مانشستر يونايتد"]],
+["دافيد ألابا","David Alaba",["بايرن ميونخ","ريال مدريد"]],
+["توني كروس","Toni Kroos",["بايرن ميونخ","ريال مدريد"]],
+["خاميس رودريغيز","James Rodriguez",["بايرن ميونخ","ريال مدريد"]],
+["أرتورو فيدال","Arturo Vidal",["بايرن ميونخ","برشلونة","يوفنتوس"]],
+["أندريا بيرلو","Andrea Pirlo",["يوفنتوس","ميلان","إنتر ميلان"]],
+["ليوناردو بونوتشي","Leonardo Bonucci",["يوفنتوس","ميلان"]],
+["غونزالو هيغواين","Gonzalo Higuain",["يوفنتوس","ميلان","ريال مدريد"]],
+["رودريغو دي بول","Rodrigo De Paul",["أتلتيكو مدريد","إنتر ميلان"]],
+["ألفارو أربيلوا","Alvaro Arbeloa",["ريال مدريد","ليفربول"]],
+["تشابي ألونسو","Xabi Alonso",["ريال مدريد","ليفربول","بايرن ميونخ"]],
+["فرانك ريبيري","Franck Ribery",["بايرن ميونخ","ميلان"]],
+["لوكاس هيرنانديز","Lucas Hernandez",["بايرن ميونخ","باريس سان جيرمان"]],
+["ماركينيوس","Marquinhos",["باريس سان جيرمان","روما"]],
+["دافيد لويز","David Luiz",["تشيلسي","أرسنال","باريس سان جيرمان"]],
+["سيسك فابريغاس","Cesc Fabregas",["برشلونة","تشيلسي","أرسنال"]],
+["صامويل إيتو","Samuel Eto'o",["برشلونة","إنتر ميلان","تشيلسي"]],
+["رونالدينيو","Ronaldinho",["برشلونة","ميلان"]],
+["كلارنس سيدورف","Clarence Seedorf",["ريال مدريد","إنتر ميلان","ميلان"]],
+["كاكا","Kaka",["ريال مدريد","ميلان"]],
+["دييغو كوستا","Diego Costa",["أتلتيكو مدريد","تشيلسي"]],
+["تياغو سيلفا","Thiago Silva",["تشيلسي","باريس سان جيرمان","ميلان"]]
+];
+const aliases={"real madrid":"ريال مدريد","barcelona":"برشلونة","manchester city":"مانشستر سيتي","liverpool":"ليفربول","bayern munich":"بايرن ميونخ","paris saint-germain":"باريس سان جيرمان","chelsea":"تشيلسي","arsenal":"أرسنال","juventus":"يوفنتوس","inter":"إنتر ميلان","inter milan":"إنتر ميلان","ac milan":"ميلان","atletico madrid":"أتلتيكو مدريد"};
+let rows=[],cols=[],selected=null,used=new Set(),answers={},tries=0,round=1,played=0; const starterData=[...data];
+const $=id=>document.getElementById(id);
+function norm(s){return s.toLowerCase().trim().replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[.\-']/g,"").replace(/\s+/g," ")}
+function pickSet(){let a=[...clubs].sort(()=>Math.random()-.5);return a.slice(0,3)}
+function hasPair(p,a,b){return p[2].includes(a)&&p[2].includes(b)}
+function possible(a,b){return data.some(p=>hasPair(p,a,b))}
+function makeBoard(){
+ let trieset=0;
+ do{rows=pickSet();cols=pickSet();trieset++}while(trieset<500 && rows.some(r=>cols.some(c=>!possible(r,c))));
+ selected=null;used=new Set();answers={};tries=0;round++;render();updateStats();
+ $("round").textContent="الجولة "+(round-1);$("notice").textContent="شبكة جديدة جاهزة. عندك محاولات متعددة لكل خانة.";
+ $("answer").value="";$("answer").disabled=true;$("submit").disabled=true;$("chosen").textContent="اختر خانة من الشبكة أولاً";
+}
+function render(){
+ const b=$("board");b.innerHTML='<div class="head corner"></div>'+cols.map(c=>`<div class="head">${c}</div>`).join("");
+ rows.forEach((r,i)=>{b.insertAdjacentHTML("beforeend",`<div class="head">${r}</div>`);cols.forEach((c,j)=>{let k=i+"-"+j;let val=answers[k];b.insertAdjacentHTML("beforeend",`<button class="cell ${val?"done":""}" data-k="${k}">${val?`<strong>${val}</strong><small>تمت الإجابة ✓</small>`:`<strong>＋</strong><small>${r} × ${c}</small>`}</button>`)});});
+ b.querySelectorAll(".cell").forEach(x=>x.addEventListener("click",()=>selectCell(x.dataset.k)));
+}
+function selectCell(k){if(answers[k]){$("notice").textContent="هذه الخانة مكتملة بالفعل. اختر خانة أخرى.";return}selected=k;let [i,j]=k.split("-").map(Number);$("chosen").textContent=rows[i]+" × "+cols[j];$("answer").disabled=false;$("submit").disabled=false;$("answer").focus();$("notice").textContent="اكتب لاعباً لعب مع الناديين."}
+function submit(){if(!selected)return;let v=$("answer").value.trim();if(!v)return;tries++;let [i,j]=selected.split("-").map(Number),a=rows[i],b=cols[j];let p=data.find(x=>(norm(x[0])===norm(v)||norm(x[1])===norm(v))&&hasPair(x,a,b));
+ if(p){answers[selected]=p[0];used.add(p[1]);$("notice").textContent="إجابة صحيحة! أحسنت ⚽";render();selected=null;$("answer").value="";$("answer").disabled=true;$("submit").disabled=true;$("chosen").textContent="اختر خانة أخرى";}else{$("notice").textContent="لم تُقبل الإجابة. جرّب لاعباً آخر؛ محاولاتك غير محدودة."; $("answer").select()}
+ updateStats();
+}
+function updateStats(){$("tries").textContent=tries;$("done").textContent=Object.keys(answers).length+"/9";$("played").textContent=played}
+function hint(){if(!selected){$("notice").textContent="اختر خانة أولاً للحصول على تلميح.";return}let [i,j]=selected.split("-").map(Number);let p=data.find(x=>hasPair(x,rows[i],cols[j])&&!Object.values(answers).some(v=>norm(v)===norm(x[0])));$("notice").textContent=p?"تلميح: اسم اللاعب يبدأ بحرف «"+p[0][0]+"» وعدد حروف اسمه بالعربية "+p[0].replace(/\s/g,"").length+".":"لا يوجد تلميح متاح لهذه الخانة."}
+
+function parseCSV(text){
+ const rows=[];let row=[],field="",q=false;
+ for(let i=0;i<text.length;i++){const ch=text[i],nx=text[i+1];
+  if(ch==='"'&&q&&nx==='"'){field+='"';i++}
+  else if(ch==='"')q=!q;
+  else if(ch===','&&!q){row.push(field);field=""}
+  else if((ch==='\n'||ch==='\r')&&!q){if(ch==='\r'&&nx==='\n')i++;row.push(field);if(row.some(x=>x.trim()))rows.push(row);row=[];field=""}
+  else field+=ch;
+ }
+ if(field.length||row.length){row.push(field);rows.push(row)}
+ return rows;
+}
+function importTransfers(text){
+ const raw=parseCSV(text);if(raw.length<2)throw Error("الملف فارغ أو غير صالح");
+ const headers=raw[0].map(x=>x.trim().toLowerCase().replace(/ /g,"_"));
+ const find=(names)=>headers.findIndex(h=>names.includes(h));
+ const pi=find(["player_name","player","name"]);
+ const from=find(["from_team_name","from_team","club_from","source_club"]);
+ const to=find(["to_team_name","to_team","club_to","target_club"]);
+ if(pi<0||from<0||to<0)throw Error("لم أجد الأعمدة المطلوبة: player_name و from_team_name و to_team_name");
+ const map=new Map();
+ for(let i=1;i<raw.length;i++){
+  const name=(raw[i][pi]||"").trim();if(!name)continue;
+  const names=[raw[i][from],raw[i][to]].map(x=>(x||"").trim()).filter(Boolean);
+  if(!map.has(name.toLowerCase()))map.set(name.toLowerCase(),{name,clubs:new Set()});
+  names.forEach(c=>map.get(name.toLowerCase()).clubs.add(c));
+ }
+ const imported=[...map.values()].filter(x=>x.clubs.size>=2).map(x=>[x.name,x.name,[...x.clubs]]);
+ if(!imported.length)throw Error("لم أستطع استخراج لاعبين لديهم ناديان أو أكثر من هذا الملف");
+ data.splice(0,data.length,...starterData,...imported);
+ clubs.splice(0,clubs.length,...new Set([...clubs,...imported.flatMap(x=>x[2])]));
+ $("notice").textContent=`تم استيراد ${imported.length.toLocaleString("ar")} لاعباً. القاعدة تضم الآن ${data.length.toLocaleString("ar")} سجلاً.`;
+ makeBoard();
+}
+$("csvFile").addEventListener("change",async e=>{
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ try{importTransfers(await f.text())}catch(err){$("notice").textContent="تعذر الاستيراد: "+err.message}
+});
+
+$("submit").addEventListener("click",submit);$("answer").addEventListener("keydown",e=>{if(e.key==="Enter")submit()});$("new").addEventListener("click",()=>{played++;makeBoard()});$("hint").addEventListener("click",hint);
+rows=pickSet();cols=pickSet();let count=0;while(rows.some(r=>cols.some(c=>!possible(r,c)))&&count++<500){rows=pickSet();cols=pickSet()}render();updateStats();
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}</script></body></html>

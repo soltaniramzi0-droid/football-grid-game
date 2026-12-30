@@ -1,0 +1,19 @@
+{
+  "name": "شبكة كرة القدم",
+  "short_name": "شبكة الكرة",
+  "description": "لعبة شبكة معلومات كرة القدم",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10183f",
+  "theme_color": "#10183f",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
